@@ -82,7 +82,7 @@ class ParsedResponse(Response, GenericModel, Generic[ContentType]):
         for output in self.output:
             if output.type == "message":
                 for content in output.content:
-                    if content.type == "output_text" and content.parsed:
+                    if content.type == "output_text" and content.parsed is not None:
                         return content.parsed
 
         return None

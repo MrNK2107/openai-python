@@ -125,3 +125,30 @@ def test_list_input_items_preserves_format_updates(client: OpenAI, respx2_mock: 
     assert reset.text.format.type == "text"
     assert isinstance(reasoning, ResponseConfigurationUpdateItem) and reasoning.text is None
     assert [item.to_dict() for item in (detailed, reset, reasoning)] == items
+
+
+class SearchResults(BaseModel):
+    matches: list[str]
+
+    def __len__(self) -> int:
+        return len(self.matches)
+
+
+@pytest.mark.respx2(base_url=base_url)
+@pytest.mark.parametrize("client,async_client", [(False, False)], indirect=True)
+@pytest.mark.parametrize("sync", [True, False], ids=["sync", "async"])
+async def test_output_parsed_returns_falsy_model(
+    client: OpenAI, async_client: AsyncOpenAI, respx2_mock: MockRouter, sync: bool
+) -> None:
+    text = '{"matches":[]}'
+    respx2_mock.post("/responses").respond(
+        json={"output": [{"type": "message", "content": [{"type": "output_text", "text": text}]}]}
+    )
+    if sync:
+        response = client.responses.parse(input="Find matches", text_format=SearchResults)
+    else:
+        response = await async_client.responses.parse(input="Find matches", text_format=SearchResults)
+
+    assert_type(response.output_parsed, SearchResults | None)
+    assert response.output_parsed is not None
+    assert response.output_parsed == SearchResults(matches=[])
