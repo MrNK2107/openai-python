@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import sys
+import types
 import asyncio
 import warnings
 import threading
 import subprocess
 import importlib.util
+import importlib.machinery
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlsplit, parse_qsl
 from typing_extensions import override
@@ -27,6 +29,26 @@ def test_base_import_does_not_load_legacy_httpx() -> None:
         ],
         check=True,
     )
+
+
+def test_loaded_legacy_httpx_ignores_partially_initialized_module(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from openai._httpx2 import http_response_types, _loaded_legacy_httpx
+
+    partial = types.ModuleType("httpx")
+    spec = importlib.machinery.ModuleSpec("httpx", loader=None)
+    spec._initializing = True  # type: ignore[attr-defined]
+    partial.__spec__ = spec
+    monkeypatch.setitem(sys.modules, "httpx", partial)
+
+    # While another thread is still importing httpx, the partially
+    # initialized module must be treated as not loaded.
+    assert _loaded_legacy_httpx() is None
+    assert http_response_types() == (httpx2.Response,)
+
+    spec._initializing = False  # type: ignore[attr-defined]
+    assert _loaded_legacy_httpx() is partial
 
 
 @pytest.mark.respx2(base_url="https://example.test/v1")

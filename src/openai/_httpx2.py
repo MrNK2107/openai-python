@@ -27,7 +27,16 @@ class _LegacyHttpxModule(Protocol):
 
 def _loaded_legacy_httpx() -> _LegacyHttpxModule | None:
     module = sys.modules.get("httpx")
-    return cast(_LegacyHttpxModule, module) if module is not None else None
+    if module is None:
+        return None
+
+    spec = getattr(module, "__spec__", None)
+    if spec is not None and getattr(spec, "_initializing", False):
+        # Another thread is still importing the legacy httpx module; its
+        # attributes may not exist yet, so treat it as not loaded.
+        return None
+
+    return cast(_LegacyHttpxModule, module)
 
 
 def is_httpx2_sync_client(value: object) -> bool:
